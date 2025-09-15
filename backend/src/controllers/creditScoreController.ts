@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { validationResult } from 'express-validator';
 import CreditScore from '../models/CreditScore';
-import { calculateCompleteCreditScore, DataPointsInput, CreditRatiosInput } from '../utils/creditScoring';
+import { calculateCompleteCreditScore, DataPointsInput, CreditRatiosInput, BorrowerAttributesInput } from '../utils/creditScoring';
 
 // Helper function to get grade description
 const getGradeDescription = (grade: 'A' | 'B' | 'C' | 'R'): string => {
@@ -20,7 +20,8 @@ interface CalculateScoreRequest {
   // Detailed scoring inputs
   dataPoints: DataPointsInput;
   creditRatios: CreditRatiosInput;
-  borrowerAttributesScore?: number; // 5C score (optional, defaults to 75)
+  borrowerAttributes?: BorrowerAttributesInput; // Detailed 5C input (optional)
+  borrowerAttributesScore?: number; // Fallback 5C score (optional, defaults to 75)
   psychometricScore?: number; // PS score (optional, defaults to 80)
   weights?: {
     dataPointsWeight?: number;
@@ -67,6 +68,7 @@ export const calculateCreditScore = async (
       applicationId,
       dataPoints,
       creditRatios,
+      borrowerAttributes,
       borrowerAttributesScore = 75,
       psychometricScore = 80,
       weights,
@@ -91,7 +93,8 @@ export const calculateCreditScore = async (
     const calculation = calculateCompleteCreditScore(
       dataPoints,
       creditRatios,
-      borrowerAttributesScore,
+      borrowerAttributes, // Pass detailed 5C input if available
+      borrowerAttributesScore, // Fallback score
       psychometricScore,
       weights,
       thresholds
@@ -256,6 +259,7 @@ export const updateCreditScore = async (
     const recalculation = calculateCompleteCreditScore(
       creditScore.dataPoints,
       creditScore.creditRatios,
+      updateData.borrowerAttributes, // Pass detailed 5C input if provided
       updateData.borrowerAttributesScore || creditScore.borrowerAttributesScore,
       updateData.psychometricScore || creditScore.psychometricScore,
       updateData.weights,
@@ -364,6 +368,7 @@ export const validateCalculation = async (
     const calculation = calculateCompleteCreditScore(
       dataPoints,
       creditRatios,
+      undefined, // No detailed borrower attributes for validation
       borrowerAttributesScore,
       psychometricScore,
       weights,
