@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
-import { Search, Plus, Mail, Calendar, UserCheck, Eye } from 'lucide-react';
+import { Search, Plus, Mail, Calendar, UserCheck, Eye, Edit, Trash2 } from 'lucide-react';
 import { User } from '../../types';
 import { format } from 'date-fns';
+import Modal from '../common/Modal';
 
 const UserManagement: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [showCreateUserModal, setShowCreateUserModal] = useState(false);
+  const [showUserProfileModal, setShowUserProfileModal] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [newUser, setNewUser] = useState({
+    name: '',
+    email: '',
+    role: 'user' as 'user' | 'psychologist' | 'admin'
+  });
 
   const users: User[] = [
     {
@@ -47,6 +56,23 @@ const UserManagement: React.FC = () => {
     user.email.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const handleViewProfile = (user: User) => {
+    setSelectedUser(user);
+    setShowUserProfileModal(true);
+  };
+
+  const handleCreateUser = () => {
+    setShowCreateUserModal(true);
+  };
+
+  const handleSubmitNewUser = () => {
+    // In a real app, this would make an API call
+    console.log('Creating user:', newUser);
+    setShowCreateUserModal(false);
+    setNewUser({ name: '', email: '', role: 'user' });
+    alert('User created successfully!');
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -54,7 +80,10 @@ const UserManagement: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900">User Management</h1>
           <p className="text-gray-600">Manage users and their permissions</p>
         </div>
-        <button className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2">
+        <button
+          onClick={handleCreateUser}
+          className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2"
+        >
           <Plus className="h-4 w-4" />
           <span>Add User</span>
         </button>
@@ -153,7 +182,10 @@ const UserManagement: React.FC = () => {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    <button className="text-blue-600 hover:text-blue-700 flex items-center space-x-1">
+                    <button
+                      onClick={() => handleViewProfile(user)}
+                      className="text-blue-600 hover:text-blue-700 flex items-center space-x-1"
+                    >
                       <Eye className="h-4 w-4" />
                       <span>View Profile</span>
                     </button>
@@ -164,6 +196,183 @@ const UserManagement: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Create User Modal */}
+      <Modal
+        isOpen={showCreateUserModal}
+        onClose={() => setShowCreateUserModal(false)}
+        title="Create New User"
+        size="md"
+      >
+        <div className="p-6 space-y-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Full Name <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={newUser.name}
+              onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Enter full name"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Email Address <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="email"
+              value={newUser.email}
+              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Enter email address"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Role <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={newUser.role}
+              onChange={(e) => setNewUser({ ...newUser, role: e.target.value as 'user' | 'psychologist' | 'admin' })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="user">User</option>
+              <option value="psychologist">Psychologist</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+
+          <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+            <button
+              onClick={() => setShowCreateUserModal(false)}
+              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSubmitNewUser}
+              disabled={!newUser.name.trim() || !newUser.email.trim()}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Create User</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* User Profile Modal */}
+      <Modal
+        isOpen={showUserProfileModal}
+        onClose={() => setShowUserProfileModal(false)}
+        title="User Profile Details"
+        size="lg"
+      >
+        {selectedUser && (
+          <div className="p-6 space-y-6">
+            <div className="flex items-center space-x-4">
+              <div className="h-16 w-16 bg-blue-500 rounded-full flex items-center justify-center text-white text-xl font-bold">
+                {selectedUser.name.split(' ').map(n => n[0]).join('')}
+              </div>
+              <div>
+                <h3 className="text-xl font-semibold text-gray-900">{selectedUser.name}</h3>
+                <p className="text-gray-600">{selectedUser.email}</p>
+                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full mt-2 ${getRoleBadge(selectedUser.role)}`}>
+                  {selectedUser.role}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Account Information</h4>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">User ID:</span>
+                      <span className="font-mono">{selectedUser.id}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Joined:</span>
+                      <span>{format(new Date(selectedUser.createdAt), 'MMM d, yyyy')}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Last Active:</span>
+                      <span>{format(new Date(selectedUser.lastActive), 'MMM d, yyyy HH:mm')}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Activity Summary</h4>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Assessments Completed:</span>
+                      <span className="font-semibold">{Math.floor(Math.random() * 10) + 1}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Credit Applications:</span>
+                      <span className="font-semibold">{Math.floor(Math.random() * 5) + 1}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Average Score:</span>
+                      <span className="font-semibold">{Math.floor(Math.random() * 30) + 70}%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Recent Activity</h4>
+                  <div className="space-y-3">
+                    <div className="flex items-start space-x-3 p-3 bg-gray-50 rounded-lg">
+                      <div className="w-2 h-2 bg-green-500 rounded-full mt-2"></div>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">Assessment Completed</p>
+                        <p className="text-xs text-gray-600">2 days ago</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start space-x-3 p-3 bg-gray-50 rounded-lg">
+                      <div className="w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">Credit Application Submitted</p>
+                        <p className="text-xs text-gray-600">1 week ago</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start space-x-3 p-3 bg-gray-50 rounded-lg">
+                      <div className="w-2 h-2 bg-yellow-500 rounded-full mt-2"></div>
+                      <div className="flex-1">
+                        <p className="text-sm font-medium">Profile Updated</p>
+                        <p className="text-xs text-gray-600">2 weeks ago</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+              <button
+                onClick={() => setShowUserProfileModal(false)}
+                className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                Close
+              </button>
+              <button className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center space-x-2">
+                <Edit className="h-4 w-4" />
+                <span>Edit User</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

@@ -10,6 +10,8 @@ import UserManagement from './UserManagement';
 import RedFlagManagement from './RedFlagManagement';
 import AnalyticsDashboard from '../Analytics/AnalyticsDashboard';
 import ExportModal from './ExportModal';
+import SettingsPage from '../../pages/SettingsPage';
+import ExportDataPage from './ExportDataPage';
 
 const AdminDashboard: React.FC = () => {
   const { selectedTab } = useSelector((state: RootState) => state.admin);
@@ -28,6 +30,10 @@ const AdminDashboard: React.FC = () => {
         return <UserManagement />;
       case 'red-flags':
         return <RedFlagManagement />;
+      case 'settings':
+        return <SettingsPage />;
+      case 'export':
+        return <ExportDataPage />;
       default:
         return <AnalyticsDashboard />;
     }

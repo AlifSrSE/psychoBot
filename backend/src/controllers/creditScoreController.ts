@@ -122,7 +122,15 @@ export const calculateCreditScore = async (
         minC: 35,
         minR: 35
       },
-      redFlags,
+      redFlags: calculation.redFlags,
+      loanTerms: calculation.loanTerms,
+      monitoring: {
+        paymentStreak: 0,
+        cashFlowTrend: 'stable',
+        expenseSpikeAlerts: [],
+        behavioralPatternChanges: [],
+        riskLevel: calculation.grade === 'A' ? 'low' : calculation.grade === 'B' ? 'medium' : 'high'
+      },
       calculatedBy,
       notes,
       status: 'final'
@@ -214,6 +222,184 @@ export const getBorrowerCreditScores = async (
   }
 };
 
+// Update monitoring data
+export const updateMonitoring = async (
+  req: Request<{ applicationId: string }, {}, {
+    lastPaymentDate?: Date;
+    paymentStreak?: number;
+    cashFlowTrend?: 'improving' | 'stable' | 'declining';
+    expenseSpikeAlert?: {
+      amount: number;
+      threshold: number;
+    };
+    behavioralPatternChange?: {
+      changeType: string;
+      description: string;
+    };
+  }>,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { applicationId } = req.params;
+    const updateData = req.body;
+
+    const creditScore = await CreditScore.findOne({ applicationId });
+    if (!creditScore) {
+      res.status(404).json({
+        success: false,
+        message: 'Credit score not found'
+      });
+      return;
+    }
+
+    // Update monitoring fields
+    if (updateData.lastPaymentDate) {
+      creditScore.monitoring.lastPaymentDate = updateData.lastPaymentDate;
+    }
+    if (updateData.paymentStreak !== undefined) {
+      creditScore.monitoring.paymentStreak = updateData.paymentStreak;
+    }
+    if (updateData.cashFlowTrend) {
+      creditScore.monitoring.cashFlowTrend = updateData.cashFlowTrend;
+    }
+    if (updateData.expenseSpikeAlert) {
+      creditScore.monitoring.expenseSpikeAlerts.push({
+        date: new Date(),
+        ...updateData.expenseSpikeAlert
+      });
+    }
+    if (updateData.behavioralPatternChange) {
+      creditScore.monitoring.behavioralPatternChanges.push({
+        date: new Date(),
+        ...updateData.behavioralPatternChange
+      });
+    }
+
+    // Update risk level based on monitoring data
+    let riskLevel: 'low' | 'medium' | 'high' = 'medium';
+    if (creditScore.monitoring.paymentStreak >= 6 && creditScore.monitoring.cashFlowTrend === 'improving') {
+      riskLevel = 'low';
+    } else if (creditScore.monitoring.paymentStreak <= 2 || creditScore.monitoring.cashFlowTrend === 'declining') {
+      riskLevel = 'high';
+    }
+    creditScore.monitoring.riskLevel = riskLevel;
+
+    await creditScore.save();
+
+    res.json({
+      success: true,
+      message: 'Monitoring data updated successfully',
+      data: creditScore.monitoring
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get monitoring alerts
+export const getMonitoringAlerts = async (
+  req: Request<{ applicationId: string }>,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { applicationId } = req.params;
+
+    const creditScore = await CreditScore.findOne({ applicationId });
+    if (!creditScore) {
+      res.status(404).json({
+        success: false,
+        message: 'Credit score not found'
+      });
+      return;
+    }
+
+    const alerts = {
+      expenseSpikeAlerts: creditScore.monitoring.expenseSpikeAlerts,
+      behavioralPatternChanges: creditScore.monitoring.behavioralPatternChanges,
+      riskLevel: creditScore.monitoring.riskLevel,
+      paymentStreak: creditScore.monitoring.paymentStreak,
+      cashFlowTrend: creditScore.monitoring.cashFlowTrend
+    };
+
+    res.json({
+      success: true,
+      data: alerts
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get partner matches for an application
+export const getPartnerMatches = async (
+  req: Request<{ applicationId: string }>,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { applicationId } = req.params;
+
+    const creditScore = await CreditScore.findOne({ applicationId });
+    if (!creditScore) {
+      res.status(404).json({
+        success: false,
+        message: 'Credit score not found'
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: {
+        grade: creditScore.grade,
+        loanTerms: creditScore.loanTerms,
+        partnerMatches: creditScore.loanTerms.partnerMatches
+      }
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get red flags for an application
+export const getRedFlags = async (
+  req: Request<{ applicationId: string }>,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { applicationId } = req.params;
+
+    const creditScore = await CreditScore.findOne({ applicationId });
+    if (!creditScore) {
+      res.status(404).json({
+        success: false,
+        message: 'Credit score not found'
+      });
+      return;
+    }
+
+    const redFlags = {
+      hardFlags: creditScore.redFlags.filter(flag => flag.type === 'hard'),
+      softFlags: creditScore.redFlags.filter(flag => flag.type === 'soft'),
+      triggeredFlags: creditScore.redFlags.filter(flag => flag.triggered)
+    };
+
+    res.json({
+      success: true,
+      data: redFlags
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Update credit score (for overrides/challenges)
 export const updateCreditScore = async (
   req: Request<{ applicationId: string }, {}, Partial<CalculateScoreRequest & { reason?: string }>>,
@@ -271,6 +457,13 @@ export const updateCreditScore = async (
     creditScore.totalScore = recalculation.totalScore;
     creditScore.grade = recalculation.grade;
     creditScore.loanSlabAdjustment = recalculation.loanSlabAdjustment;
+
+    // Update red flags and loan terms
+    creditScore.redFlags = recalculation.redFlags;
+    creditScore.loanTerms = recalculation.loanTerms;
+
+    // Update monitoring risk level
+    creditScore.monitoring.riskLevel = recalculation.grade === 'A' ? 'low' : recalculation.grade === 'B' ? 'medium' : 'high';
 
     // Update other fields
     if (updateData.calculatedBy) creditScore.calculatedBy = updateData.calculatedBy;

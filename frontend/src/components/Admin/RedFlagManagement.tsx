@@ -26,6 +26,8 @@ const RedFlagManagement: React.FC = () => {
   const [challengeReason, setChallengeReason] = useState('');
   const [newGrade, setNewGrade] = useState<'R' | 'A' | 'B' | 'C' | 'D'>('B');
   const [viewMode, setViewMode] = useState<'admin' | 'partner' | 'borrower'>('admin');
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [selectedFlagForDetails, setSelectedFlagForDetails] = useState<RedFlag | null>(null);
 
   // Mock current user - in real app this would come from auth context
   const currentUser: UserType = {
@@ -271,6 +273,87 @@ const RedFlagManagement: React.FC = () => {
             currentUser.role === 'super-admin');
   };
 
+  const handleViewDetails = (flag: RedFlag) => {
+    setSelectedFlagForDetails(flag);
+    setShowDetailsModal(true);
+  };
+
+  const handleExportReport = async () => {
+    try {
+      // Generate PDF content
+      const pdfContent = generateRedFlagReport();
+      downloadRedFlagReport(pdfContent);
+      alert('Red Flag Report exported successfully!');
+    } catch (error) {
+      console.error('Export failed:', error);
+      alert('Export failed. Please try again.');
+    }
+  };
+
+  const generateRedFlagReport = () => {
+    let content = 'RED FLAG MANAGEMENT REPORT\n\n';
+    content += `Generated on: ${new Date().toLocaleDateString()}\n`;
+    content += `Total Red Flags: ${redFlags.length}\n`;
+    content += `Hard Red Flags: ${hardFlags.length}\n`;
+    content += `Soft Red Flags: ${softFlags.length}\n\n`;
+
+    content += 'DETAILED RED FLAG ANALYSIS\n';
+    content += '='.repeat(50) + '\n\n';
+
+    redFlags.forEach((flag, index) => {
+      content += `${index + 1}. ${flag.subcategory}\n`;
+      content += `   Type: ${flag.type.toUpperCase()} RED FLAG\n`;
+      content += `   Code: ${flag.code}\n`;
+      content += `   Category: ${getCategoryLabel(flag.category)}\n`;
+      content += `   Severity: ${getSeverityLabel(flag.severity)} (${flag.severity}/5)\n`;
+      content += `   Status: ${flag.triggered ? 'ACTIVE' : 'INACTIVE'}\n`;
+      content += `   Grade Impact: ${flag.grade}\n`;
+      content += `   Auto Reject: ${flag.autoReject ? 'YES' : 'NO'}\n`;
+      content += `   Timestamp: ${format(new Date(flag.timestamp), 'MMM d, yyyy HH:mm')}\n`;
+
+      if (flag.response) {
+        content += `   Data: ${flag.response}\n`;
+      }
+
+      if (flag.suggestedAction) {
+        content += `   Suggested Action: ${flag.suggestedAction}\n`;
+      }
+
+      content += '\n';
+    });
+
+    content += '\nSUMMARY STATISTICS\n';
+    content += '='.repeat(30) + '\n';
+    content += `Total Applications with Red Flags: ${redFlags.filter(f => f.triggered).length}\n`;
+    content += `Average Severity Score: ${(redFlags.reduce((sum, f) => sum + f.severity, 0) / redFlags.length).toFixed(1)}/5\n`;
+    content += `Most Common Category: ${getMostCommonCategory()}\n`;
+    content += `Challenge Success Rate: 0% (0/0 challenges)\n`;
+
+    return content;
+  };
+
+  const getMostCommonCategory = () => {
+    const categoryCount: Record<string, number> = {};
+    redFlags.forEach(flag => {
+      categoryCount[flag.category] = (categoryCount[flag.category] || 0) + 1;
+    });
+
+    const mostCommon = Object.entries(categoryCount).sort(([,a], [,b]) => b - a)[0];
+    return mostCommon ? getCategoryLabel(mostCommon[0]) : 'N/A';
+  };
+
+  const downloadRedFlagReport = (content: string) => {
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `red-flag-report-${new Date().toISOString().split('T')[0]}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const getSeverityColor = (severity: number) => {
     if (severity >= 4) return 'text-red-600 bg-red-50 border-red-200';
     if (severity >= 3) return 'text-orange-600 bg-orange-50 border-orange-200';
@@ -328,7 +411,10 @@ const RedFlagManagement: React.FC = () => {
             <option value="partner">Partner View</option>
             <option value="borrower">Borrower View</option>
           </select>
-          <button className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2">
+          <button
+            onClick={handleExportReport}
+            className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition-colors flex items-center space-x-2"
+          >
             <Download className="h-4 w-4" />
             <span>Export Report</span>
           </button>
@@ -444,7 +530,11 @@ const RedFlagManagement: React.FC = () => {
                 
                 <div className="flex items-center space-x-2">
                   {viewMode !== 'borrower' && (
-                    <button className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                    <button
+                      onClick={() => handleViewDetails(flag)}
+                      className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                      title="View Details"
+                    >
                       <Eye className="h-4 w-4" />
                     </button>
                   )}
@@ -588,6 +678,165 @@ const RedFlagManagement: React.FC = () => {
                 <FileText className="h-4 w-4" />
                 <span>Submit Challenge</span>
               </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Red Flag Details Modal */}
+      <Modal
+        isOpen={showDetailsModal}
+        onClose={() => setShowDetailsModal(false)}
+        title="Red Flag Details"
+        size="lg"
+      >
+        {selectedFlagForDetails && (
+          <div className="p-6 space-y-6">
+            <div className="bg-gray-50 rounded-lg p-4">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-gray-900">{selectedFlagForDetails.subcategory}</h3>
+                <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded border ${getTypeColor(selectedFlagForDetails.type)}`}>
+                  {selectedFlagForDetails.type.toUpperCase()} RED FLAG
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div>
+                  <span className="font-medium text-gray-700">Code:</span>
+                  <span className="ml-2 font-mono text-gray-900">{selectedFlagForDetails.code}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-gray-700">Category:</span>
+                  <span className="ml-2 text-gray-900">{getCategoryLabel(selectedFlagForDetails.category)}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-gray-700">Severity:</span>
+                  <span className="ml-2 text-gray-900">{getSeverityLabel(selectedFlagForDetails.severity)} ({selectedFlagForDetails.severity}/5)</span>
+                </div>
+                <div>
+                  <span className="font-medium text-gray-700">Status:</span>
+                  <span className={`ml-2 font-medium ${selectedFlagForDetails.triggered ? 'text-red-600' : 'text-green-600'}`}>
+                    {selectedFlagForDetails.triggered ? 'ACTIVE' : 'INACTIVE'}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-medium text-gray-700">Grade Impact:</span>
+                  <span className="ml-2 text-gray-900">{selectedFlagForDetails.grade}</span>
+                </div>
+                <div>
+                  <span className="font-medium text-gray-700">Auto Reject:</span>
+                  <span className={`ml-2 font-medium ${selectedFlagForDetails.autoReject ? 'text-red-600' : 'text-green-600'}`}>
+                    {selectedFlagForDetails.autoReject ? 'YES' : 'NO'}
+                  </span>
+                </div>
+                <div className="md:col-span-2">
+                  <span className="font-medium text-gray-700">Timestamp:</span>
+                  <span className="ml-2 text-gray-900">{format(new Date(selectedFlagForDetails.timestamp), 'MMM d, yyyy HH:mm')}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <h4 className="font-medium text-gray-900 mb-2">Description</h4>
+                <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded-lg">
+                  {selectedFlagForDetails.message}
+                </p>
+              </div>
+
+              {selectedFlagForDetails.response && (
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Data Response</h4>
+                  <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                    <p className="text-sm text-blue-800">
+                      <strong>Question ID:</strong> {selectedFlagForDetails.questionId}
+                    </p>
+                    <p className="text-sm text-blue-800 mt-1">
+                      <strong>Response:</strong> {selectedFlagForDetails.response}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {selectedFlagForDetails.suggestedAction && (
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Suggested Action</h4>
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+                    <p className="text-sm text-green-800">
+                      {selectedFlagForDetails.suggestedAction}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Borrower Message</h4>
+                  <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded-lg">
+                    {selectedFlagForDetails.borrowerMessage}
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Partner Message</h4>
+                  <p className="text-sm text-gray-700 bg-gray-50 p-3 rounded-lg">
+                    {selectedFlagForDetails.partnerMessage}
+                  </p>
+                </div>
+              </div>
+
+              {selectedFlagForDetails.challengeHistory && selectedFlagForDetails.challengeHistory.length > 0 && (
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Challenge History</h4>
+                  <div className="space-y-2">
+                    {selectedFlagForDetails.challengeHistory.map((challenge, index) => (
+                      <div key={index} className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="text-sm font-medium text-yellow-800">
+                              Challenge #{index + 1} - {challenge.status}
+                            </p>
+                            <p className="text-xs text-yellow-700 mt-1">
+                              By: {challenge.challengedBy} on {format(new Date(challenge.challengedAt), 'MMM d, yyyy')}
+                            </p>
+                            <p className="text-sm text-yellow-800 mt-2">
+                              {challenge.reason}
+                            </p>
+                          </div>
+                          <span className={`px-2 py-1 text-xs font-medium rounded ${
+                            challenge.status === 'approved' ? 'bg-green-100 text-green-800' :
+                            challenge.status === 'rejected' ? 'bg-red-100 text-red-800' :
+                            'bg-yellow-100 text-yellow-800'
+                          }`}>
+                            {challenge.status.toUpperCase()}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+              <button
+                onClick={() => setShowDetailsModal(false)}
+                className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                Close
+              </button>
+              {canChallengeFlag(selectedFlagForDetails) && (
+                <button
+                  onClick={() => {
+                    handleChallengeRedFlag(selectedFlagForDetails);
+                    setShowDetailsModal(false);
+                  }}
+                  className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors flex items-center space-x-2"
+                >
+                  <MessageSquare className="h-4 w-4" />
+                  <span>Challenge Flag</span>
+                </button>
+              )}
             </div>
           </div>
         )}

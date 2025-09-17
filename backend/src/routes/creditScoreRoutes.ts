@@ -5,7 +5,11 @@ import {
   getBorrowerCreditScores,
   updateCreditScore,
   getCreditScoreStats,
-  validateCalculation
+  validateCalculation,
+  updateMonitoring,
+  getMonitoringAlerts,
+  getPartnerMatches,
+  getRedFlags
 } from '../controllers/creditScoreController';
 import {
   validateCalculateCreditScore,
@@ -44,5 +48,17 @@ router.put(
 
 // Get credit score statistics
 router.get('/stats/overview', getCreditScoreStats);
+
+// Update monitoring data
+router.put('/:applicationId/monitoring', updateMonitoring);
+
+// Get monitoring alerts
+router.get('/:applicationId/monitoring/alerts', getMonitoringAlerts);
+
+// Get partner matches
+router.get('/:applicationId/partners', getPartnerMatches);
+
+// Get red flags
+router.get('/:applicationId/red-flags', getRedFlags);
 
 export default router;

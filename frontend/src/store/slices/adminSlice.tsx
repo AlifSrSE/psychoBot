@@ -1,7 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
 interface AdminState {
-  selectedTab: 'dashboard' | 'assessments' | 'sessions' | 'users' | 'red-flags';
+  selectedTab: 'dashboard' | 'assessments' | 'sessions' | 'users' | 'red-flags' | 'settings' | 'export';
   showRedFlagModal: boolean;
   selectedRedFlag: any;
   dateRange: { start: string; end: string };

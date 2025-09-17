@@ -623,6 +623,307 @@ export function calculateBorrowerAttributesScore(input: BorrowerAttributesInput)
   };
 }
 
+// Red Flag Definitions
+export interface RedFlag {
+  code: string;
+  type: 'hard' | 'soft';
+  severity: number;
+  triggered: boolean;
+  suggestedAction?: string;
+}
+
+// Hard Red Flags (Auto-Reject)
+const HARD_RED_FLAGS: Array<{
+  code: string;
+  condition: (input: DataPointsInput & CreditRatiosInput) => boolean;
+  suggestedAction: string;
+}> = [
+  {
+    code: 'ACTIVE_DEFAULT',
+    condition: (input) => input.defaultTime === 'default',
+    suggestedAction: 'Application rejected due to active default status'
+  },
+  {
+    code: 'REVENUE_LESS_THAN_INSTALLMENT',
+    condition: (input) => input.creditRatios.income < input.creditRatios.monthlyInstallments,
+    suggestedAction: 'Application rejected due to insufficient income coverage'
+  },
+  {
+    code: 'DBR_EXCEEDS_60',
+    condition: (input) => calculateDebtBurdenRatio(input.creditRatios, input.creditRatios.income) > 60,
+    suggestedAction: 'Application rejected due to high debt burden ratio'
+  },
+  {
+    code: 'CURRENT_RATIO_EXCEEDS_60',
+    condition: (input) => calculateCurrentRatio(input.creditRatios, input.creditRatios.income) > 60,
+    suggestedAction: 'Application rejected due to high current ratio'
+  },
+  {
+    code: 'PROFITABILITY_BELOW_THRESHOLD',
+    condition: (input) => {
+      const ratio = calculateProfitabilityRatio(input.creditRatios, input.creditRatios.income);
+      const threshold = input.dataPoints.sellerType === 'wholesaler' ? 3 : 10;
+      return ratio < threshold;
+    },
+    suggestedAction: 'Application rejected due to low profitability'
+  },
+  {
+    code: 'LEVERAGE_RATIO_EXCEEDS_60',
+    condition: (input) => calculateLeverageRatio(input.creditRatios) > 60,
+    suggestedAction: 'Application rejected due to high leverage ratio'
+  },
+  {
+    code: 'BLACKLISTED_BUSINESS',
+    condition: (input) => {
+      // Add logic for blacklisted business types
+      const blacklistedTypes = ['illegal_business_type']; // Define based on requirements
+      return blacklistedTypes.includes(input.dataPoints.sellerType);
+    },
+    suggestedAction: 'Application rejected due to blacklisted business type'
+  }
+];
+
+// Soft Red Flags (Grade Limitation)
+const SOFT_RED_FLAGS: Array<{
+  code: string;
+  condition: (input: DataPointsInput) => boolean;
+  maxGrade: 'B' | 'C';
+  suggestedAction: string;
+}> = [
+  {
+    code: 'WEAK_GUARANTOR',
+    condition: (input) => input.guarantorCategory === 'weak',
+    maxGrade: 'B',
+    suggestedAction: 'Grade limited to B due to weak guarantor'
+  },
+  {
+    code: 'BUSINESS_LICENSE_AGE_LESS_2',
+    condition: (input) => input.tradeLicenseAge < 2,
+    maxGrade: 'B',
+    suggestedAction: 'Grade limited to B due to recent business license'
+  },
+  {
+    code: 'HIGH_CONCENTRATION_RISK',
+    condition: (input) => {
+      // Add logic for customer/supplier concentration
+      return false; // Placeholder - implement based on requirements
+    },
+    maxGrade: 'B',
+    suggestedAction: 'Grade limited to B due to high concentration risk'
+  },
+  {
+    code: 'SEASONAL_DEPENDENCY',
+    condition: (input) => {
+      // Add logic for seasonal revenue dependency
+      return false; // Placeholder - implement based on requirements
+    },
+    maxGrade: 'C',
+    suggestedAction: 'Grade limited to C due to seasonal dependency'
+  },
+  {
+    code: 'POOR_RECORD_KEEPING',
+    condition: (input) => {
+      // Add logic for poor record keeping
+      return false; // Placeholder - implement based on requirements
+    },
+    maxGrade: 'C',
+    suggestedAction: 'Grade limited to C due to poor record keeping'
+  },
+  {
+    code: 'NO_DIGITAL_FOOTPRINT',
+    condition: (input) => {
+      // Add logic for digital footprint
+      return input.bankTransactionVolume < 100000 || input.mfsTransactionVolume < 10000;
+    },
+    maxGrade: 'C',
+    suggestedAction: 'Grade limited to C due to limited digital footprint'
+  }
+];
+
+// Function to check red flags
+export function checkRedFlags(
+  dataPointsInput: DataPointsInput,
+  creditRatiosInput: CreditRatiosInput
+): RedFlag[] {
+  const redFlags: RedFlag[] = [];
+
+  // Check hard red flags
+  for (const flag of HARD_RED_FLAGS) {
+    if (flag.condition({ ...dataPointsInput, creditRatios: creditRatiosInput })) {
+      redFlags.push({
+        code: flag.code,
+        type: 'hard',
+        severity: 5,
+        triggered: true,
+        suggestedAction: flag.suggestedAction
+      });
+    }
+  }
+
+  // Check soft red flags
+  for (const flag of SOFT_RED_FLAGS) {
+    if (flag.condition(dataPointsInput)) {
+      redFlags.push({
+        code: flag.code,
+        type: 'soft',
+        severity: 3,
+        triggered: true,
+        suggestedAction: flag.suggestedAction
+      });
+    }
+  }
+
+  return redFlags;
+}
+
+// Loan Terms Calculation
+export interface LoanTerms {
+  maxLoanAmount: number;
+  recommendedLoanAmount: number;
+  interestRate: number;
+  tenure: number;
+  monthlyInstallment: number;
+  partnerMatches: PartnerMatch[];
+}
+
+export interface PartnerMatch {
+  partnerId: string;
+  partnerName: string;
+  matchScore: number;
+  interestRate: number;
+  maxAmount: number;
+  terms: string;
+  reason: string;
+}
+
+// Calculate loan terms
+export function calculateLoanTerms(
+  totalScore: number,
+  grade: 'A' | 'B' | 'C' | 'R',
+  input: DataPointsInput & CreditRatiosInput,
+  redFlags: RedFlag[]
+): LoanTerms {
+  // Income-based cap calculation
+  const monthlyIncome = input.creditRatios.income;
+  const existingObligations = input.creditRatios.monthlyInstallments;
+  const incomeBasedCap = (monthlyIncome - existingObligations) * 6 * 36; // 6 months * 36 months tenure
+
+  // DBR-based cap
+  const dbrBasedCap = ((monthlyIncome - existingObligations) / 0.6) * 12 * 36;
+
+  // Asset-based cap
+  const assetBasedCap = input.creditRatios.totalAssets * 0.6;
+
+  // Base max loan amount
+  const baseMaxAmount = Math.min(incomeBasedCap, dbrBasedCap, assetBasedCap);
+
+  // Grade adjustment
+  let gradeMultiplier = 1.0;
+  switch (grade) {
+    case 'A': gradeMultiplier = 1.0; break;
+    case 'B': gradeMultiplier = 0.85; break;
+    case 'C': gradeMultiplier = 0.6; break;
+    case 'R': gradeMultiplier = 0.0; break;
+  }
+
+  const maxLoanAmount = baseMaxAmount * gradeMultiplier;
+
+  // Apply red flag adjustments
+  const softRedFlags = redFlags.filter(flag => flag.type === 'soft' && flag.triggered);
+  if (softRedFlags.length > 0) {
+    const maxGradeFromFlags = softRedFlags.reduce((max, flag) => {
+      const flagMaxGrade = SOFT_RED_FLAGS.find(f => f.code === flag.code)?.maxGrade;
+      if (flagMaxGrade === 'B' && max !== 'C') return 'B';
+      if (flagMaxGrade === 'C') return 'C';
+      return max;
+    }, grade as 'A' | 'B' | 'C');
+
+    if (maxGradeFromFlags !== grade) {
+      switch (maxGradeFromFlags) {
+        case 'B': gradeMultiplier = 0.85; break;
+        case 'C': gradeMultiplier = 0.6; break;
+      }
+    }
+  }
+
+  const recommendedLoanAmount = maxLoanAmount;
+
+  // Interest rate based on grade
+  let interestRate = 0.12; // 12% base
+  switch (grade) {
+    case 'A': interestRate = 0.10; break;
+    case 'B': interestRate = 0.12; break;
+    case 'C': interestRate = 0.15; break;
+    case 'R': interestRate = 0.20; break;
+  }
+
+  // Tenure (months)
+  const tenure = 36;
+
+  // Monthly installment calculation
+  const monthlyInstallment = (recommendedLoanAmount * (interestRate / 12) * Math.pow(1 + interestRate / 12, tenure)) /
+                            (Math.pow(1 + interestRate / 12, tenure) - 1);
+
+  // Partner matching (simplified)
+  const partnerMatches = generatePartnerMatches(grade, recommendedLoanAmount, input);
+
+  return {
+    maxLoanAmount: Math.round(maxLoanAmount),
+    recommendedLoanAmount: Math.round(recommendedLoanAmount),
+    interestRate,
+    tenure,
+    monthlyInstallment: Math.round(monthlyInstallment),
+    partnerMatches
+  };
+}
+
+// Generate partner matches
+function generatePartnerMatches(
+  grade: 'A' | 'B' | 'C' | 'R',
+  loanAmount: number,
+  input: DataPointsInput
+): PartnerMatch[] {
+  const partners = [
+    {
+      partnerId: 'BANK_001',
+      partnerName: 'Prime Bank',
+      criteria: { minGrade: 'A', maxAmount: 5000000, industries: ['wholesaler', 'retailer'] },
+      baseRate: 0.10
+    },
+    {
+      partnerId: 'MFI_001',
+      partnerName: 'Trust MFI',
+      criteria: { minGrade: 'B', maxAmount: 1000000, industries: ['retailer'] },
+      baseRate: 0.15
+    },
+    {
+      partnerId: 'NBFI_001',
+      partnerName: 'Capital NBFI',
+      criteria: { minGrade: 'C', maxAmount: 2000000, industries: ['wholesaler', 'retailer'] },
+      baseRate: 0.18
+    }
+  ];
+
+  return partners
+    .filter(partner => {
+      const gradeOrder = { 'A': 4, 'B': 3, 'C': 2, 'R': 1 };
+      return gradeOrder[grade] >= gradeOrder[partner.criteria.minGrade as keyof typeof gradeOrder] &&
+             loanAmount <= partner.criteria.maxAmount &&
+             partner.criteria.industries.includes(input.sellerType);
+    })
+    .map(partner => ({
+      partnerId: partner.partnerId,
+      partnerName: partner.partnerName,
+      matchScore: Math.random() * 100, // Simplified scoring
+      interestRate: partner.baseRate,
+      maxAmount: partner.criteria.maxAmount,
+      terms: `Up to ${partner.criteria.maxAmount.toLocaleString()} BDT, ${partner.baseRate * 100}% interest`,
+      reason: `Matches grade ${grade} and industry ${input.sellerType}`
+    }))
+    .sort((a, b) => b.matchScore - a.matchScore)
+    .slice(0, 3);
+}
+
 // Main credit scoring function
 export function calculateCompleteCreditScore(
   dataPointsInput: DataPointsInput,
@@ -642,8 +943,8 @@ export function calculateCompleteCreditScore(
     minC?: number;
     minR?: number;
   } = {}
-): ScoringResult {
-  // Default weights
+): ScoringResult & { redFlags: RedFlag[]; loanTerms: LoanTerms } {
+  // Default weights (matching documentation)
   const defaultWeights = {
     dataPointsWeight: 30,
     creditRatiosWeight: 20,
@@ -652,6 +953,34 @@ export function calculateCompleteCreditScore(
   };
 
   const finalWeights = { ...defaultWeights, ...weights };
+
+  // Check red flags first
+  const redFlags = checkRedFlags(dataPointsInput, creditRatiosInput);
+
+  // If hard red flags are triggered, reject immediately
+  const hardRedFlags = redFlags.filter(flag => flag.type === 'hard' && flag.triggered);
+  if (hardRedFlags.length > 0) {
+    return {
+      totalScore: 0,
+      grade: 'R',
+      loanSlabAdjustment: 'REJECTED',
+      componentBreakdown: {
+        dataPoints: { score: 0, maxScore: 100, breakdown: { financialDiscipline: 0, businessPerformance: 0, compliance: 0 } },
+        creditRatios: { score: 0, maxScore: 100, breakdown: { profitability: 0, debtBurden: 0, leverage: 0, interestIncome: 0, liquidity: 0, current: 0 } },
+        borrowerAttributes: 0,
+        psychometric: 0
+      },
+      redFlags,
+      loanTerms: {
+        maxLoanAmount: 0,
+        recommendedLoanAmount: 0,
+        interestRate: 0,
+        tenure: 0,
+        monthlyInstallment: 0,
+        partnerMatches: []
+      }
+    };
+  }
 
   // Calculate component scores
   const dataPointsResult = calculateDataPointsScore(dataPointsInput);
@@ -669,18 +998,12 @@ export function calculateCompleteCreditScore(
     borrowerAttributesScore = borrowerAttributesScoreFallback;
   }
 
-  // Normalize to 0-100 scale for final calculation
-  const normalizedDP = (dataPointsResult.totalScore / 100) * 100; // Already 0-100
-  const normalizedCR = (creditRatiosResult.totalScore / 100) * 100; // Already 0-100
-  const normalized5C = borrowerAttributesScore; // Already 0-100
-  const normalizedPS = psychometricScore; // Already 0-100
-
-  // Calculate final score using the formula: 0.48*5C + 0.3*DP + 0.2*CR + 0.02*PS
+  // Calculate final score using the exact formula from documentation: 0.48*5C + 0.3*DP + 0.2*CR + 0.02*PS
   const totalScore = (
-    (finalWeights.borrowerAttributesWeight / 100) * normalized5C +
-    (finalWeights.dataPointsWeight / 100) * normalizedDP +
-    (finalWeights.creditRatiosWeight / 100) * normalizedCR +
-    (finalWeights.psychometricWeight / 100) * normalizedPS
+    0.48 * borrowerAttributesScore +
+    0.3 * dataPointsResult.totalScore +
+    0.2 * creditRatiosResult.totalScore +
+    0.02 * psychometricScore
   );
 
   // Default thresholds
@@ -711,6 +1034,25 @@ export function calculateCompleteCreditScore(
     loanSlabAdjustment = 'REJECTED';
   }
 
+  // Apply soft red flag grade limitations
+  const softRedFlags = redFlags.filter(flag => flag.type === 'soft' && flag.triggered);
+  if (softRedFlags.length > 0) {
+    const maxGradeFromFlags = softRedFlags.reduce((max, flag) => {
+      const flagMaxGrade = SOFT_RED_FLAGS.find(f => f.code === flag.code)?.maxGrade;
+      if (flagMaxGrade === 'B' && max !== 'C') return 'B';
+      if (flagMaxGrade === 'C') return 'C';
+      return max;
+    }, grade);
+
+    if (maxGradeFromFlags !== grade) {
+      grade = maxGradeFromFlags;
+      loanSlabAdjustment = maxGradeFromFlags === 'B' ? 'SAME' : 'ONE_DOWN';
+    }
+  }
+
+  // Calculate loan terms
+  const loanTerms = calculateLoanTerms(totalScore, grade, { ...dataPointsInput, creditRatios: creditRatiosInput }, redFlags);
+
   return {
     totalScore: Math.round(totalScore * 100) / 100,
     grade,
@@ -729,6 +1071,8 @@ export function calculateCompleteCreditScore(
       borrowerAttributes: borrowerAttributesScore,
       psychometric: psychometricScore,
       borrowerAttributesBreakdown: borrowerAttributesBreakdown
-    }
+    },
+    redFlags,
+    loanTerms
   };
 }

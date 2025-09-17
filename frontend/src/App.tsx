@@ -5,6 +5,10 @@ import { store } from './store';
 import Navbar from './components/Layout/Navbar';
 import HomePage from './pages/HomePage';
 import AdminPage from './pages/AdminPage';
+import ProfilePage from './pages/ProfilePage';
+import SettingsPage from './pages/SettingsPage';
+import CreditApplicationPage from './pages/CreditApplicationPage';
+import MonitoringDashboard from './pages/MonitoringDashboard';
 
 function App() {
   return (
@@ -15,8 +19,10 @@ function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/admin" element={<AdminPage />} />
-            <Route path="/profile" element={<div className="p-8"><h1>Profile Page</h1></div>} />
-            <Route path="/settings" element={<div className="p-8"><h1>Settings Page</h1></div>} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/apply" element={<CreditApplicationPage />} />
+            <Route path="/monitoring" element={<MonitoringDashboard />} />
           </Routes>
         </div>
       </Router>

@@ -31,8 +31,8 @@ const SessionManagement: React.FC = () => {
       startedAt: '2024-01-20T14:30:00Z',
       redFlags: [{
         id: 'flag-1',
-        type: 'moderate-risk',
-        category: 'attention',
+        type: 'soft',
+        category: 'others',
         message: 'Potential attention difficulties detected',
         severity: 3,
         triggered: true,
@@ -61,7 +61,7 @@ const SessionManagement: React.FC = () => {
   };
 
   const getProgressPercentage = (session: AssessmentSession) => {
-    const totalQuestions = 25; // Mock total
+    const totalQuestions = 25;
     return (session.currentQuestionIndex / totalQuestions) * 100;
   };
 

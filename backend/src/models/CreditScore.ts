@@ -93,6 +93,42 @@ export interface ICreditScore extends Document {
   status: 'draft' | 'final' | 'challenged' | 'overridden';
   notes?: string;
 
+  // Loan Terms
+  loanTerms: {
+    maxLoanAmount: number;
+    recommendedLoanAmount: number;
+    interestRate: number;
+    tenure: number;
+    monthlyInstallment: number;
+    partnerMatches: Array<{
+      partnerId: string;
+      partnerName: string;
+      matchScore: number;
+      interestRate: number;
+      maxAmount: number;
+      terms: string;
+      reason: string;
+    }>;
+  };
+
+  // Monitoring
+  monitoring: {
+    lastPaymentDate?: Date;
+    paymentStreak: number;
+    cashFlowTrend: 'improving' | 'stable' | 'declining';
+    expenseSpikeAlerts: Array<{
+      date: Date;
+      amount: number;
+      threshold: number;
+    }>;
+    behavioralPatternChanges: Array<{
+      date: Date;
+      changeType: string;
+      description: string;
+    }>;
+    riskLevel: 'low' | 'medium' | 'high';
+  };
+
   // Audit trail
   version: number;
   history: Array<{
@@ -111,11 +147,10 @@ const CreditScoreSchema = new Schema<ICreditScore>({
     index: true
   },
   applicationId: {
-    type: String,
-    required: true,
-    unique: true,
-    index: true
-  },
+   type: String,
+   required: true,
+   unique: true
+ },
 
   // Original Input Data
   dataPoints: {
@@ -265,6 +300,50 @@ const CreditScoreSchema = new Schema<ICreditScore>({
     default: 'draft'
   },
   notes: String,
+
+  // Loan Terms
+  loanTerms: {
+    maxLoanAmount: { type: Number, required: true },
+    recommendedLoanAmount: { type: Number, required: true },
+    interestRate: { type: Number, required: true },
+    tenure: { type: Number, required: true },
+    monthlyInstallment: { type: Number, required: true },
+    partnerMatches: [{
+      partnerId: { type: String, required: true },
+      partnerName: { type: String, required: true },
+      matchScore: { type: Number, required: true },
+      interestRate: { type: Number, required: true },
+      maxAmount: { type: Number, required: true },
+      terms: { type: String, required: true },
+      reason: { type: String, required: true }
+    }]
+  },
+
+  // Monitoring
+  monitoring: {
+    lastPaymentDate: Date,
+    paymentStreak: { type: Number, default: 0 },
+    cashFlowTrend: {
+      type: String,
+      enum: ['improving', 'stable', 'declining'],
+      default: 'stable'
+    },
+    expenseSpikeAlerts: [{
+      date: { type: Date, required: true },
+      amount: { type: Number, required: true },
+      threshold: { type: Number, required: true }
+    }],
+    behavioralPatternChanges: [{
+      date: { type: Date, required: true },
+      changeType: { type: String, required: true },
+      description: { type: String, required: true }
+    }],
+    riskLevel: {
+      type: String,
+      enum: ['low', 'medium', 'high'],
+      default: 'medium'
+    }
+  },
 
   // Audit trail
   version: {

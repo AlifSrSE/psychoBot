@@ -14,11 +14,16 @@
     "start:backend": "cd backend && npm start",
     "start:frontend": "cd frontend && npm run preview"
   },
-  "keywords": ["credit-scoring", "psychometric", "monorepo"],
+  "keywords": [
+    "credit-scoring",
+    "psychometric",
+    "monorepo"
+  ],
   "author": "PsychoBot Team",
   "license": "MIT",
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "vite": "^7.1.5"
   },
   "workspaces": [
     "frontend",

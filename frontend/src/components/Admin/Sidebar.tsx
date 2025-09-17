@@ -74,14 +74,7 @@ const Sidebar: React.FC = () => {
             {bottomMenuItems.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
-                onClick={() => {
-                  if (id === 'export') {
-                    // Handle export action differently - could trigger a modal
-                    // For now, we'll just stay on current tab
-                    return;
-                  }
-                  dispatch(setSelectedTab(id as 'dashboard' | 'assessments' | 'sessions' | 'users' | 'red-flags'));
-                }}
+                onClick={() => dispatch(setSelectedTab(id as any))}
                 className="w-full flex items-center space-x-3 px-3 py-3 text-left rounded-lg transition-colors text-sm font-medium text-gray-600 hover:bg-gray-50 hover:text-gray-900"
               >
                 <Icon className="h-5 w-5 text-gray-400" />
