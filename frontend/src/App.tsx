@@ -9,6 +9,7 @@ import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
 import CreditApplicationPage from './pages/CreditApplicationPage';
 import MonitoringDashboard from './pages/MonitoringDashboard';
+import CreditScoringChatbotPage from './pages/CreditScoringChatbotPage';
 
 function App() {
   return (
@@ -23,6 +24,7 @@ function App() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/apply" element={<CreditApplicationPage />} />
             <Route path="/monitoring" element={<MonitoringDashboard />} />
+            <Route path="/credit-assessment" element={<CreditScoringChatbotPage />} />
           </Routes>
         </div>
       </Router>

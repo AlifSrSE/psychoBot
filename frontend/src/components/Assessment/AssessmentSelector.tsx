@@ -12,6 +12,7 @@ const AssessmentSelector: React.FC = () => {
   const dispatch = useDispatch();
 
   const assessments: Assessment[] = [
+    createMockAssessment('credit-scoring'),
     createMockAssessment('personality'),
     createMockAssessment('cognitive'),
     createMockAssessment('behavioral'),

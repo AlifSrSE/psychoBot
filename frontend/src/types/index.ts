@@ -20,12 +20,34 @@ export interface UserPermissions {
     id: string;
     title: string;
     description: string;
-    category: 'personality' | 'cognitive' | 'behavioral' | 'emotional';
+    category: 'personality' | 'cognitive' | 'behavioral' | 'emotional' | 'credit-scoring';
     questions: Question[];
     isActive: boolean;
     createdAt: string;
     updatedAt: string;
     estimatedDuration: number;
+    segments?: AssessmentSegment[];
+  }
+
+  export interface AssessmentSegment {
+    id: string;
+    name: string;
+    segment: number;
+    questions: SegmentQuestion[];
+  }
+
+  export interface SegmentQuestion {
+    id: string;
+    question: string;
+    variable: string;
+    options?: string[] | ScoreOption[];
+    input_type?: 'numeric' | 'text' | 'select';
+    variables?: string[];
+  }
+
+  export interface ScoreOption {
+    label: string;
+    points: number;
   }
   
   export interface Question {
@@ -63,6 +85,7 @@ export interface UserPermissions {
     score?: number;
     interpretation?: string;
     redFlags: RedFlag[];
+    creditScoringResult?: CreditScoringResult;
   }
   
   export interface AssessmentResponse {
@@ -74,8 +97,8 @@ export interface UserPermissions {
   
   export interface RedFlag {
     id: string;
-    type: 'hard' | 'soft';
-    category: 'repayment-behavior' | 'bank-transactions' | 'inventory-purchase' | 'sales-trends' | 'expense-monitoring' | 'data-integrity' | 'compliance' | 'credit-ratio' | '5c' | 'others';
+    type: 'hard' | 'soft' | 'high-risk' | 'moderate-risk' | 'attention-needed';
+    category: 'repayment-behavior' | 'bank-transactions' | 'inventory-purchase' | 'sales-trends' | 'expense-monitoring' | 'data-integrity' | 'compliance' | 'credit-ratio' | '5c' | 'others' | 'suicidal ideation' | 'substance abuse' | 'self-harm' | 'violence risk' | 'high anxiety' | 'impulsivity';
     subcategory: string;
     code: RedFlagCode;
     message: string;
@@ -224,4 +247,40 @@ export interface UserPermissions {
     redFlagCount: number;
     categoryBreakdown: Record<string, number>;
     trendsData: { date: string; count: number; score: number }[];
+  }
+
+  export interface CreditScoringResult {
+    creditScore: number;
+    creditRatio: number;
+    fiveCBorrowerAttributes: FiveCAttributes;
+    psychometricScore: number;
+    redFlags: RedFlag[];
+    grade: 'R' | 'A' | 'B' | 'C' | 'D';
+    segmentScores: SegmentScore[];
+    overallRiskLevel: 'low' | 'medium' | 'high';
+  }
+
+  export interface FiveCAttributes {
+    character: number;
+    capacity: number;
+    capital: number;
+    collateral: number;
+    condition: number;
+  }
+
+  export interface SegmentScore {
+    segment: number;
+    name: string;
+    score: number;
+    maxScore: number;
+    percentage: number;
+  }
+
+  export interface CreditScoringResponse {
+    questionId: string;
+    segment: number;
+    variable: string;
+    answer: any;
+    score: number;
+    redFlags: RedFlag[];
   }

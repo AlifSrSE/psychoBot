@@ -8,8 +8,7 @@ import { ChatMessage, Question, AssessmentResponse, RedFlag } from '../../types'
 import { v4 as uuidv4 } from 'uuid';
 import TypingIndicator from './TypingIndicator';
 import QuestionRenderer from './QuestionRenderer';
-import { detectRedFlags } from '../../utils/mockData';
-import { useCalculateCreditScoreMutation } from '../../store/api';
+import { detectRedFlags, calculateCreditScore } from '../../utils/mockData';
 import AssessmentProgress from '../Assessment/AssessmentProgress';
 
 const ChatInterface: React.FC = () => {
@@ -19,7 +18,6 @@ const ChatInterface: React.FC = () => {
   const dispatch = useDispatch();
   const { messages, isTyping } = useSelector((state: RootState) => state.chat);
   const { currentAssessment, currentSession } = useSelector((state: RootState) => state.assessment);
-  const [calculateCreditScore] = useCalculateCreditScoreMutation();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -28,14 +26,22 @@ const ChatInterface: React.FC = () => {
   useEffect(() => {
     // Start assessment with first question
     if (currentAssessment && messages.length === 0) {
-      const welcomeMessage: ChatMessage = {
+      let welcomeMessage = '';
+
+      if (currentAssessment.category === 'credit-scoring') {
+        welcomeMessage = `Welcome to the ${currentAssessment.title}! I'll guide you through a comprehensive credit assessment covering your financial profile, business operations, and behavioral indicators. Your responses will help us determine your creditworthiness and risk profile.`;
+      } else {
+        welcomeMessage = `Welcome to the ${currentAssessment.title}! I'll guide you through a series of questions to help understand your psychological profile. Please answer honestly - there are no right or wrong answers.`;
+      }
+
+      const welcomeMsg: ChatMessage = {
         id: uuidv4(),
         type: 'system',
-        content: `Welcome to the ${currentAssessment.title}! I'll guide you through a series of questions to help understand your psychological profile. Please answer honestly - there are no right or wrong answers.`,
+        content: welcomeMessage,
         timestamp: new Date().toISOString(),
       };
-      dispatch(addMessage(welcomeMessage));
-      
+      dispatch(addMessage(welcomeMsg));
+
       setTimeout(() => {
         askNextQuestion();
       }, 1500);
@@ -43,7 +49,51 @@ const ChatInterface: React.FC = () => {
   }, [currentAssessment]);
 
   const askNextQuestion = () => {
-    if (!currentAssessment || currentQuestionIndex >= currentAssessment.questions.length) {
+    if (!currentAssessment) return;
+
+    // Handle credit scoring assessment with segments
+    if (currentAssessment.category === 'credit-scoring' && currentAssessment.segments) {
+      const totalQuestions = currentAssessment.segments.reduce((total, segment) => total + segment.questions.length, 0);
+
+      if (currentQuestionIndex >= totalQuestions) {
+        // Assessment complete - calculate results
+        handleAssessmentComplete();
+        return;
+      }
+
+      // Find the current segment and question within that segment
+      let questionIndexInSegment = 0;
+      let currentSegment = null;
+
+      for (const segment of currentAssessment.segments) {
+        if (currentQuestionIndex < questionIndexInSegment + segment.questions.length) {
+          currentSegment = segment;
+          break;
+        }
+        questionIndexInSegment += segment.questions.length;
+      }
+
+      if (!currentSegment) return;
+
+      const questionInSegment = currentSegment.questions[currentQuestionIndex - questionIndexInSegment];
+      const questionMessage: ChatMessage = {
+        id: uuidv4(),
+        type: 'question',
+        content: questionInSegment.question,
+        timestamp: new Date().toISOString(),
+        questionId: questionInSegment.id,
+      };
+
+      dispatch(setTyping(true));
+      setTimeout(() => {
+        dispatch(setTyping(false));
+        dispatch(addMessage(questionMessage));
+      }, 1000);
+      return;
+    }
+
+    // Handle traditional assessment
+    if (currentQuestionIndex >= currentAssessment.questions.length) {
       // Assessment complete
       const completionMessage: ChatMessage = {
         id: uuidv4(),
@@ -63,7 +113,7 @@ const ChatInterface: React.FC = () => {
       timestamp: new Date().toISOString(),
       questionId: question.id,
     };
-    
+
     dispatch(setTyping(true));
     setTimeout(() => {
       dispatch(setTyping(false));
@@ -71,13 +121,90 @@ const ChatInterface: React.FC = () => {
     }, 1000);
   };
 
+  const handleAssessmentComplete = async () => {
+    if (!currentSession || !currentAssessment) return;
+
+    try {
+      // Calculate credit scoring results if it's a credit scoring assessment
+      if (currentAssessment.category === 'credit-scoring') {
+        const creditResult = calculateCreditScore(currentSession.responses || []);
+
+        // Update session with credit scoring results
+        const completedSession = {
+          ...currentSession,
+          status: 'completed' as const,
+          completedAt: new Date().toISOString(),
+          creditScoringResult: creditResult,
+          redFlags: [...(currentSession.redFlags || []), ...creditResult.redFlags],
+        };
+
+        dispatch(updateSessionProgress(completedSession));
+
+        // Show completion message with credit score
+        const completionMessage: ChatMessage = {
+          id: uuidv4(),
+          type: 'system',
+          content: `🎉 Assessment Complete! Your credit score is ${creditResult.creditScore} out of 100. Grade: ${creditResult.grade}. Overall Risk Level: ${creditResult.overallRiskLevel}. You can view detailed results in your profile.`,
+          timestamp: new Date().toISOString(),
+        };
+        dispatch(addMessage(completionMessage));
+      } else {
+        // Handle traditional assessment completion
+        const completedSession = {
+          ...currentSession,
+          status: 'completed' as const,
+          completedAt: new Date().toISOString(),
+        };
+
+        dispatch(updateSessionProgress(completedSession));
+
+        const completionMessage: ChatMessage = {
+          id: uuidv4(),
+          type: 'system',
+          content: 'Thank you for completing the assessment! Your responses have been recorded and analyzed. You can view your results in your profile.',
+          timestamp: new Date().toISOString(),
+        };
+        dispatch(addMessage(completionMessage));
+      }
+    } catch (error) {
+      console.error('Error completing assessment:', error);
+      const errorMessage: ChatMessage = {
+        id: uuidv4(),
+        type: 'system',
+        content: 'There was an error processing your assessment. Please try again or contact support.',
+        timestamp: new Date().toISOString(),
+      };
+      dispatch(addMessage(errorMessage));
+    }
+  };
+
   const handleQuestionResponse = async (answer: any, questionId: string) => {
     if (!currentAssessment || !currentSession) return;
 
-    const question = currentAssessment.questions.find(q => q.id === questionId);
+    let question = null;
+    let segment = null;
+    let segmentIndex = 0;
+
+    // Find the question in credit scoring assessment
+    if (currentAssessment.category === 'credit-scoring' && currentAssessment.segments) {
+      for (let i = 0; i < currentAssessment.segments.length; i++) {
+        const seg = currentAssessment.segments[i];
+        const foundQuestion = seg.questions.find(q => q.id === questionId);
+        if (foundQuestion) {
+          question = foundQuestion;
+          segment = seg;
+          segmentIndex = i;
+          break;
+        }
+      }
+    } else {
+      // Find question in traditional assessment
+      question = currentAssessment.questions.find(q => q.id === questionId);
+    }
+
     if (!question) return;
 
-    // Create response record
+    // Create response record with segment information for credit scoring
     const response: AssessmentResponse = {
       questionId,
       answer,
@@ -215,16 +342,33 @@ const ChatInterface: React.FC = () => {
       <div className="bg-white border-t border-gray-200 p-4">
         {currentAssessment && (
           <div className="mb-3 flex items-center justify-between text-sm text-gray-600">
-            <span>Question {currentQuestionIndex + 1} of {currentAssessment.questions.length}</span>
-            <div className="flex items-center space-x-2">
-              <div className="w-32 bg-gray-200 rounded-full h-2">
-                <div 
-                  className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                  style={{ width: `${((currentQuestionIndex) / currentAssessment.questions.length) * 100}%` }}
-                />
-              </div>
-              <span>{Math.round(((currentQuestionIndex) / currentAssessment.questions.length) * 100)}%</span>
-            </div>
+            {currentAssessment.category === 'credit-scoring' && currentAssessment.segments ? (
+              <>
+                <span>Question {currentQuestionIndex + 1} of {currentAssessment.segments.reduce((total, segment) => total + segment.questions.length, 0)}</span>
+                <div className="flex items-center space-x-2">
+                  <div className="w-32 bg-gray-200 rounded-full h-2">
+                    <div
+                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${(currentQuestionIndex / currentAssessment.segments.reduce((total, segment) => total + segment.questions.length, 0)) * 100}%` }}
+                    />
+                  </div>
+                  <span>{Math.round((currentQuestionIndex / currentAssessment.segments.reduce((total, segment) => total + segment.questions.length, 0)) * 100)}%</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <span>Question {currentQuestionIndex + 1} of {currentAssessment.questions.length}</span>
+                <div className="flex items-center space-x-2">
+                  <div className="w-32 bg-gray-200 rounded-full h-2">
+                    <div
+                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                      style={{ width: `${((currentQuestionIndex) / currentAssessment.questions.length) * 100}%` }}
+                    />
+                  </div>
+                  <span>{Math.round(((currentQuestionIndex) / currentAssessment.questions.length) * 100)}%</span>
+                </div>
+              </>
+            )}
           </div>
         )}
         <div className="flex space-x-2">

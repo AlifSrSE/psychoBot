@@ -10,6 +10,7 @@ import dotenv from 'dotenv';
 import connectDB from './config/database';
 import creditScoreRoutes from './routes/creditScoreRoutes';
 import psychometricRoutes from './routes/psychometricRoutes';
+import creditScoringChatbotRoutes from './routes/creditScoringChatbotRoutes';
 import { errorHandler } from './middleware/errorHandler';
 
 // Load environment variables
@@ -73,6 +74,7 @@ app.get('/health', (req, res) => {
 // API routes
 app.use('/api/credit-scores', creditScoreRoutes);
 app.use('/api/psychometric', psychometricRoutes);
+app.use('/api/chatbot', creditScoringChatbotRoutes);
 
 // 404 handler
 app.use('*', (req, res) => {

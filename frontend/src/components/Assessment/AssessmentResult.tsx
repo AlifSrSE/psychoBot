@@ -1,12 +1,148 @@
 import React from 'react';
-import { Brain, TrendingUp, AlertTriangle, CheckCircle, BarChart3 } from 'lucide-react';
-import { AssessmentSession, RedFlag } from '../../types';
+import { Brain, TrendingUp, AlertTriangle, CheckCircle, BarChart3, DollarSign, Shield, Users, Target } from 'lucide-react';
+import { AssessmentSession, RedFlag, CreditScoringResult } from '../../types';
 import { format } from 'date-fns';
 
 interface AssessmentResultsProps {
   session: AssessmentSession;
   onClose: () => void;
 }
+
+const CreditScoringResults: React.FC<{ session: AssessmentSession }> = ({ session }) => {
+  const creditResult = session.creditScoringResult as CreditScoringResult;
+
+  const getGradeColor = (grade: string) => {
+    switch (grade) {
+      case 'R': return 'bg-red-100 text-red-800 border-red-200';
+      case 'A': return 'bg-green-100 text-green-800 border-green-200';
+      case 'B': return 'bg-blue-100 text-blue-800 border-blue-200';
+      case 'C': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'D': return 'bg-orange-100 text-orange-800 border-orange-200';
+      default: return 'bg-gray-100 text-gray-800 border-gray-200';
+    }
+  };
+
+  const getRiskColor = (risk: string) => {
+    switch (risk) {
+      case 'low': return 'text-green-600';
+      case 'medium': return 'text-yellow-600';
+      case 'high': return 'text-red-600';
+      default: return 'text-gray-600';
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Credit Score */}
+      <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-lg p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center">
+              <DollarSign className="h-5 w-5 mr-2 text-green-600" />
+              Credit Score
+            </h3>
+            <p className="text-gray-600">Overall creditworthiness assessment</p>
+          </div>
+          <div className="text-right">
+            <div className="text-4xl font-bold text-green-600">
+              {creditResult?.creditScore || 0}
+            </div>
+            <div className="text-sm text-gray-500">Out of 100</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Credit Ratio */}
+      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center">
+              <BarChart3 className="h-5 w-5 mr-2 text-blue-600" />
+              Credit Ratio
+            </h3>
+            <p className="text-gray-600">Debt-to-income ratio analysis</p>
+          </div>
+          <div className="text-right">
+            <div className="text-4xl font-bold text-blue-600">
+              {creditResult?.creditRatio || 0}%
+            </div>
+            <div className="text-sm text-gray-500">Debt-to-Income</div>
+          </div>
+        </div>
+      </div>
+
+      {/* 5C Borrower Attributes */}
+      <div className="bg-white border border-gray-200 rounded-lg p-6">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+          <Users className="h-5 w-5 mr-2 text-purple-600" />
+          5C Borrower Attributes
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="text-center p-4 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">{creditResult?.fiveCBorrowerAttributes?.character || 0}</div>
+            <div className="text-sm text-gray-600">Character</div>
+          </div>
+          <div className="text-center p-4 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">{creditResult?.fiveCBorrowerAttributes?.capacity || 0}</div>
+            <div className="text-sm text-gray-600">Capacity</div>
+          </div>
+          <div className="text-center p-4 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">{creditResult?.fiveCBorrowerAttributes?.capital || 0}</div>
+            <div className="text-sm text-gray-600">Capital</div>
+          </div>
+          <div className="text-center p-4 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">{creditResult?.fiveCBorrowerAttributes?.collateral || 0}</div>
+            <div className="text-sm text-gray-600">Collateral</div>
+          </div>
+          <div className="text-center p-4 bg-gray-50 rounded-lg">
+            <div className="text-lg font-bold text-gray-900">{creditResult?.fiveCBorrowerAttributes?.condition || 0}</div>
+            <div className="text-sm text-gray-600">Condition</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Psychometric Score */}
+      <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-lg p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center">
+              <Brain className="h-5 w-5 mr-2 text-purple-600" />
+              Psychometric Score
+            </h3>
+            <p className="text-gray-600">Behavioral and psychological assessment</p>
+          </div>
+          <div className="text-right">
+            <div className="text-4xl font-bold text-purple-600">
+              {creditResult?.psychometricScore || 0}
+            </div>
+            <div className="text-sm text-gray-500">Out of 100</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Overall Grade */}
+      <div className="bg-gradient-to-r from-orange-50 to-red-50 rounded-lg p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center">
+              <Target className="h-5 w-5 mr-2 text-orange-600" />
+              Final Grade
+            </h3>
+            <p className="text-gray-600">Overall risk assessment grade</p>
+          </div>
+          <div className="text-right">
+            <div className={`inline-block px-4 py-2 rounded-full border text-lg font-bold ${getGradeColor(creditResult?.grade || 'D')}`}>
+              {creditResult?.grade || 'D'}
+            </div>
+            <div className="text-sm text-gray-500 mt-1">
+              Risk Level: <span className={getRiskColor(creditResult?.overallRiskLevel || 'medium')}>{creditResult?.overallRiskLevel || 'medium'}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const AssessmentResults: React.FC<AssessmentResultsProps> = ({ session, onClose }) => {
   const getScoreColor = (score: number) => {
@@ -26,6 +162,9 @@ const AssessmentResults: React.FC<AssessmentResultsProps> = ({ session, onClose 
     if (severity >= 3) return 'bg-orange-100 text-orange-800 border-orange-200';
     return 'bg-yellow-100 text-yellow-800 border-yellow-200';
   };
+
+  // Check if this is a credit scoring assessment
+  const isCreditScoring = session.creditScoringResult !== undefined;
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
@@ -51,33 +190,39 @@ const AssessmentResults: React.FC<AssessmentResultsProps> = ({ session, onClose 
         </div>
 
         <div className="p-6 space-y-6">
-          {/* Overall Score */}
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">Overall Score</h3>
-                <p className="text-gray-600">Based on your responses across all categories</p>
-              </div>
-              <div className="text-right">
-                <div className={`text-4xl font-bold ${getScoreColor(session.score || 0)}`}>
-                  {session.score || 0}
+          {isCreditScoring ? (
+            <CreditScoringResults session={session} />
+          ) : (
+            <>
+              {/* Overall Score */}
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-2">Overall Score</h3>
+                    <p className="text-gray-600">Based on your responses across all categories</p>
+                  </div>
+                  <div className="text-right">
+                    <div className={`text-4xl font-bold ${getScoreColor(session.score || 0)}`}>
+                      {session.score || 0}
+                    </div>
+                    <div className="text-sm text-gray-500">
+                      {getScoreLabel(session.score || 0)} Range
+                    </div>
+                  </div>
                 </div>
-                <div className="text-sm text-gray-500">
-                  {getScoreLabel(session.score || 0)} Range
-                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Interpretation */}
-          {session.interpretation && (
-            <div className="bg-white border border-gray-200 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
-                <BarChart3 className="h-5 w-5 mr-2 text-blue-600" />
-                Interpretation
-              </h3>
-              <p className="text-gray-700 leading-relaxed">{session.interpretation}</p>
-            </div>
+              {/* Interpretation */}
+              {session.interpretation && (
+                <div className="bg-white border border-gray-200 rounded-lg p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-3 flex items-center">
+                    <BarChart3 className="h-5 w-5 mr-2 text-blue-600" />
+                    Interpretation
+                  </h3>
+                  <p className="text-gray-700 leading-relaxed">{session.interpretation}</p>
+                </div>
+              )}
+            </>
           )}
 
           {/* Red Flags */}
